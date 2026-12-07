@@ -295,6 +295,9 @@ export function apply(ctx, config) {
       description:
         "准备 ui-locate 的 Python 运行环境：建 venv、装依赖、下检测模型。首次约需下载 130 MB 依赖与 80 MB 模型。已就绪时直接返回现状；force=true 会删掉重装。会往磁盘写文件并启动 pip 子进程。",
       timeoutMs: 1_800_000,
+      // 准备的是插件自己所在这台机器的 venv / 模型，与一次调用选中的执行环境
+      // 无关：声明 independent，选了远端环境时也照常可调，而不是 ENVIRONMENT_UNSUPPORTED。
+      environment: "independent",
       parameters: {
         type: "object",
         additionalProperties: false,

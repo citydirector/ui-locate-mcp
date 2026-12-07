@@ -109,14 +109,19 @@ export function validateArgs(schema, args) {
   return violations
 }
 
+/** `ToolDefinition.environment` 认的取值（packages/core/tools/src/contracts.ts 的 ToolEnvironmentMode）。 */
+const TOOL_ENVIRONMENTS = new Set(["bound", "explicit", "independent"])
+
 /**
  * 定义并返回一个可以直接交给 `ctx.tools.register()` 的工具。
  *
  * 返回的形状就是宿主注册接口要的那几个字段，不多不少：多出来的键宿主管不着，
  * 少一个就起不来。
  *
- * @param options - `{ name, description, parameters, output, timeoutMs?, execute }`。
- *   `parameters` 是完整的 object 根 JSON Schema。
+ * @param options - `{ name, description, parameters, output, timeoutMs?, environment?, execute }`。
+ *   `parameters` 是完整的 object 根 JSON Schema。`environment` 原样透传给宿主
+ *   （DSH 0.2.3 的 `ToolDefinition.environment`：`'bound'` / `'explicit'` /
+ *   `'independent'`）；不给就不带这个键，宿主按「只在本机环境运行」处理。
  * @returns 注册用的工具定义。
  */
 export function defineTool(options) {
@@ -134,6 +139,12 @@ export function defineTool(options) {
   const schemaViolations = []
   checkObjectNodes(output.schema, "schema", schemaViolations)
   if (schemaViolations.length > 0) throw new TypeError(`unsupported JSON schema: ${schemaViolations.join("; ")}`)
+
+  if (options.environment !== undefined && !TOOL_ENVIRONMENTS.has(options.environment)) {
+    throw new TypeError(
+      `defineTool(${name}): environment must be one of ${[...TOOL_ENVIRONMENTS].join(" / ")}`,
+    )
+  }
 
   const parameters = options.parameters ?? { type: "object", properties: {} }
   if (parameters.type !== "object") throw new TypeError(`tool "${name}": parameters must be an object schema`)
@@ -153,6 +164,9 @@ export function defineTool(options) {
     },
   }
   if (options.timeoutMs !== undefined) tool.timeoutMs = options.timeoutMs
+  // 宿主（上游 f4a6cb3993）据此决定一次调用要不要绑定执行环境：没有这个键的
+  // 工具在选了远端环境时会被直接拒成 ENVIRONMENT_UNSUPPORTED。
+  if (options.environment !== undefined) tool.environment = options.environment
   if (typeof options.presentCall === "function") tool.presentCall = options.presentCall
   return tool
 }

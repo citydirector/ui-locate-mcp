@@ -133,8 +133,26 @@ ui_locate_act(cell="B2")                     # 点某一格的中心
 给 `ui_locate_marks`、`ui_locate_act`、`ui_locate_diff` 传 `window=`（标题或其中一段，或句柄）：
 
 - 抓图先走 Windows Graphics Capture：直接从合成器拿窗口画面，游戏被聊天窗口盖住也能抓到，GPU 渲染的内容也在，裁成客户区。每个窗口保持一个常驻会话（空闲 15 秒关闭），watch / wait 连续抓几乎零开销。WGC 失败或全黑时退到 `PrintWindow`，再退到按屏抓再裁。`UI_LOCATE_WINDOW_CAPTURE` / `"window_capture"`：`auto`（默认）、`wgc`、`printwindow`、`screen`。WGC 需要 `windows-capture` 包，插件用 `--no-deps` 安装（它的元数据要求 `opencv-python`，和 `opencv-python-headless` 冲突）。Win10 上窗口周围可能出现黄色捕获边框，Win11 会关掉。
-- 输入通道与焦点是两件事（`delivery=`）。`auto`（默认）走前台路径，点击仅在**明确观察到光标没动**时才补一次窗口消息。`foreground` 恒定走前台路径，可能移动真实指针。`background` 只投窗口消息 —— 不切前台、不动真实指针 —— 窗口吃不下时明确返回 `BACKGROUND_UNAVAILABLE`（UIA 结果不可知时是 `BACKGROUND_UNKNOWN`），绝不悄悄升级成 SendInput。后台目前只覆盖点击类（单击/双击/右键/中键）；键盘、滚动、拖动、移动需要 `foreground`。它是消息投递，不是保证：有些框架会忽略投递的点击，所以看 `dispatched`。不给 `window=` 时，鼠标动作会切到点击点下面的窗口；`focus="off"` 关闭。结果里 `performed.focus` 报告是否成功。
+- 输入通道与焦点是两件事（`delivery=`）。`auto`（默认）走前台路径，点击仅在**明确观察到光标没动**时才补一次窗口消息。`foreground` 恒定走前台路径，可能移动真实指针。`background` 只投窗口消息 —— 不切前台、不动真实指针 —— 窗口吃不下时明确返回 `BACKGROUND_UNAVAILABLE`（UIA 结果不可知时是 `BACKGROUND_UNKNOWN`），绝不悄悄升级成 SendInput。后台目前只覆盖点击类（单击/双击/右键/中键）；键盘、滚动、拖动、移动在这里需要 `foreground` —— 或者交给 cua-windows，见下节。它是消息投递，不是保证：有些框架会忽略投递的点击，所以看 `dispatched`。旧的 `delivery="message"`（以及 `post` / `msg`）已在 0.8.0 移除，现在会在抓屏和投递之前直接回 `code: "CHANNEL_REMOVED"` 并附去向提示。不给 `window=` 时，鼠标动作会切到点击点下面的窗口；`focus="off"` 关闭。结果里 `performed.focus` 报告是否成功。
 - 用 `window=` 标注的编号会记住这个窗口，之后 `ui_locate_act(mark=…)` 自动切前台、按窗口验证。
+
+### 与 cua-windows 的分工
+
+DSH 0.2.3 起，官方 cua-windows（computer-use bundle，模型通过 `cua_run_code` 调它）默认就用窗口消息做后台鼠标：在已授权窗口里逐层下探子窗口、投递 `WM_*` 鼠标消息、修饰键靠 `AttachThreadInput` + `SetKeyboardState` 带上、按窗口记住按住的鼠标键、识别双击；后台按键同理。挂载了 cua-windows 时：
+
+| 任务 | 交给 |
+| --- | --- |
+| 普通桌面程序的后台点击 / 移动 / 拖动 / 按键 | cua-windows（`cua_run_code`） |
+| 找目标：OCR、检测、标注、帧记忆、截图验证 | ui-locate |
+| `#32770` 对话框、WinForms、UIA `Invoke`、模态弹窗改投、`WM_ACTIVATE` | ui-locate `delivery="background"` + `hwnd` |
+| 全屏游戏（相对指针、扫描码） | ui-locate（`pointer="relative"`、`keys_mode="scancode"`） |
+| Android 设备与模拟器 | ui-locate（`window="adb:…"`） |
+
+ui-locate 返回的是屏幕绝对坐标；cua-windows 要的是相对它所观察窗口的坐标，先减去窗口原点。
+
+**不要在同一个窗口上交替使用两条后台通道。** 两边各记各的按住状态（修饰键、按下的鼠标键），互相看不见：在一边开始拖动、到另一边松手，或在一边按住修饰键，状态就会对不上。
+
+0.8.0 交还给官方的部分：裸的 `delivery="message"` 点击（`WindowFromPoint` + 直接 `PostMessage`，没有白名单、UIA、激活、弹窗逻辑），以及一个没有任何入口调用的 `WM_KEYDOWN`/`WM_KEYUP` 辅助函数。ui-locate 在此之上自己加的东西 —— 白名单、UIA 优先、激活、弹窗改投、`auto` 的补投、游戏与 adb —— 全部保留。细节见[技术笔记](docs/technical-notes.md)。
 
 ### Android 设备（adb）
 
@@ -215,7 +233,7 @@ MCP 进程默认在第一次调用工具时才拉起服务，这次调用要等�
 
 ### 托管模式
 
-托管开关（`src/ui_locate/managed.py` 的 `MANAGED_ENV`）告诉 Python 服务：这台机器的桌面归 Host 管。此时所有自主桌面能力 —— 抓屏、列显示器与窗口、marks、watch、diff、steps、frames、切前台、输入 —— 一律 HTTP `403` + `{"ok": false, "code": "CUA_MANAGED", ...}`，并回显被拒的路由、指向 Host 的做法。拦截发生在 HTTP 进程内部、路由之前，所以直接 POST `/act` 和走 MCP 工具被拒得一模一样；MCP 侧另有一次检查，让过期客户端不必多跑一个来回就知道原因；`/health` 也不再枚举屏幕、不再探测进程完整性。
+托管开关（`src/ui_locate/managed.py` 的 `MANAGED_ENV`）告诉 Python 服务：这台机器的桌面归 Host 管。此时所有自主桌面能力 —— 抓屏、列显示器与窗口、marks、watch、diff、steps、frames、切前台、输入 —— 一律 HTTP `403` + `{"ok": false, "code": "CUA_MANAGED", ...}`，并回显被拒的路由和该去哪儿：普通后台输入去 cua-windows，白名单 / UIA / 弹窗那几类、游戏与 adb 去独立的 ui-locate 实例。拦截发生在 HTTP 进程内部、路由之前，所以直接 POST `/act` 和走 MCP 工具被拒得一模一样；MCP 侧另有一次检查，让过期客户端不必多跑一个来回就知道原因；`/health` 也不再枚举屏幕、不再探测进程完整性。
 
 只留三样：`GET /health`、`POST /locate-image`、`POST /compare-images`。`health` 报出 `contractVersion`、`managed` 和 `capabilities`（`{"image": true, "compare": true, "desktop": false}`），Host 可以先确认对端确实执行这条边界、而且能验证结果，再发任何东西。Host 应把 `capabilities.desktop === false` 也纳入握手，而不只看 `managed: true`：它为 `true`、或整个 `desktop` 键缺失，都说明应答的不是真正执行这条边界的那个进程（例如同一端口上残留的旧独立实例），此时正确做法是拒绝这个实例，而不是降级使用。health 里没有 `contractVersion` 同样是旧进程：重启它，不要拿来用。
 
@@ -240,9 +258,10 @@ MCP 进程默认在第一次调用工具时才拉起服务，这次调用要等�
 
 - MCP 启动失败：先检查运行环境是否准备完成、虚拟环境 Python 是否存在，再重连 MCP。
 - 动作结果中的 `ok` 表示执行流程完成；只有对应的验证结果才能说明界面是否变化。`verified: false` 或 `null` 时不要当作操作成功。
-- `delivery="background"` 需要 `hwnd=`/`window=`，且只覆盖点击类。它是「UIA + 窗口消息」路线，不是「Windows 上通用后台输入」：有些框架会忽略投递的消息，UIA 超时会被报成 `BACKGROUND_UNKNOWN` + `dispatched: null` —— 不要盲目重试。
+- `delivery="background"` 需要 `hwnd=`/`window=`，且只覆盖点击类。它是「UIA + 窗口消息」路线，不是「Windows 上通用后台输入」：有些框架会忽略投递的消息，UIA 超时会被报成 `BACKGROUND_UNKNOWN` + `dispatched: null` —— 不要盲目重试。白名单之外的目标被拒时，提示里会建议改用 cua-windows。
+- `CHANNEL_REMOVED` 表示请求点名了已经不存在的 `delivery="message"`：普通后台点击用 cua-windows，白名单 / UIA / 弹窗那几类用 `background`，或者用 `foreground`。
 - `ui_locate_pause` 一次停住所有输入路径；暂停期间 `/health` 照常回答，只是 `paused: true`。
-- 打开托管开关时，大多数工具返回 `CUA_MANAGED` 是设计如此，只剩 `/health`、`/locate-image`、`/compare-images`。桌面动作请交给独立（standalone）实例的 `ui_locate_act`（`delivery="background"`）。
+- 打开托管开关时，大多数工具返回 `CUA_MANAGED` 是设计如此，只剩 `/health`、`/locate-image`、`/compare-images`。普通的后台桌面输入交给 cua-windows（`cua_run_code`）；白名单 / UIA / 弹窗那几类、游戏与 adb 交给独立（standalone）实例的 `ui_locate_act`（前者用 `delivery="background"`）。
 - 桌面权限、前台焦点、DPI 和应用框架会影响输入与截图。定位命中也不保证目标接受合成输入。
 - 不同 ONNX Runtime 后端共用同名 Python 包；换后端应重建，避免叠装。
 - OCR 有漏检和误识别；重要动作后检查画面或目标文字。

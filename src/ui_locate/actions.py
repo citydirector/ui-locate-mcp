@@ -37,10 +37,15 @@
 
   "send_input" / "foreground"
                只走系统队列。会移动真实指针、要求目标窗口在前台。
-  "message"    只投窗口消息。不动光标、不切前台，由调用方自己看 ``sent``。
-  "background" 明确的后台通道：只投窗口消息；目标上没有窗口就抛
-               ``BackgroundUnavailable``（**不降级**到 SendInput）。
-  "auto"       先 SendInput；若返回值显示一条都没送出去，再退回 PostMessage。
+  "background" 明确的后台通道：绑定 hwnd，UIA Invoke 优先、白名单内的窗口消息
+               兜底；目标不合适就抛 ``BackgroundUnavailable``（**不降级**到 SendInput）。
+  "auto"       先 SendInput；若明确观察到光标没动，再按坐标补一次窗口消息。
+
+  "message"（及 post / postmessage / msg）自 0.8.0 起移除，抛 ``ChannelRemoved``：
+  那是一条不带白名单、UIA、激活、弹窗重定向的裸 PostMessage 点击，DSH 0.2.3 的
+  cua-windows 后台鼠标（按授权窗口下探子窗口、带修饰键与按住状态）已经完整覆盖
+  并且做得更多。普通桌面程序的后台点击请交给 cua-windows（``cua_run_code`` /
+  computer-use bundle）；需要白名单 / UIA / 弹窗重定向时用 ``background``。
 
 **不把「没抛异常」当作成功** —— 这两个 API 都可能返回成功而什么都没发生，
 真正的判据在 `ui_locate.act` 的验证阶段（``verified``）。``dispatched`` 只说明
@@ -54,12 +59,17 @@ import ctypes.wintypes as wt
 import sys
 import time
 
+from .handoff import CUA_WINDOWS_HINT, removed_channel_hint, removed_channel_message
+
 __all__ = [
     "InputError",
     "BackgroundUnavailable",
+    "ChannelRemoved",
     "Paused",
     "BACKGROUND_DELIVERIES",
     "FOREGROUND_DELIVERIES",
+    "REMOVED_DELIVERIES",
+    "CUA_WINDOWS_HINT",
     "available",
     "cursor",
     "move",
@@ -127,12 +137,46 @@ class BackgroundUnavailable(InputError):
             out["target"] = {"x": self.x, "y": self.y}
         if self.reason:
             out["reason"] = self.reason
-        out["hint"] = (
+        hint = (
             "后台投递要把事件送进某个窗口：请传 hwnd（或 window 写法），"
             "例如先 ui_locate_windows 取窗口；只给屏幕坐标不会去猜窗口。"
             "要动真实指针/前台就显式用 delivery=\"foreground\"。"
         )
+        if self.reason in _CUA_REASONS:
+            # 白名单之外的普通桌面程序：ui-locate 不猜，但 cua-windows 有自己的
+            # 后台鼠标通道，可以去那边试（效果同样要截图确认）。
+            hint += CUA_WINDOWS_HINT
+        out["hint"] = hint
         return out
+
+
+# 白名单 / 框架判定拒掉的目标：这些可以交给 cua-windows 再试一次。
+_CUA_REASONS = frozenset({"class_denied", "class_not_allowed", "root_not_allowed"})
+
+
+class ChannelRemoved(InputError):
+    """调用方点名了一条已经移除的通道（``delivery="message"`` 一类）。
+
+    单独一个 code，是为了让调用方知道"这不是这次没点中"，而是"这条路不在了，
+    换路"：重试同一个请求永远是同一个结果。
+    """
+
+    code = "CHANNEL_REMOVED"
+
+    def __init__(self, message: str, *, delivery: str = "") -> None:
+        super().__init__(message)
+        self.delivery = delivery
+
+    def body(self) -> dict:
+        return {
+            "ok": False,
+            "code": self.code,
+            "error": str(self),
+            "dispatched": False,
+            "verified": None,
+            "delivery": self.delivery,
+            "hint": removed_channel_hint(),
+        }
 
 
 class Paused(InputError):
@@ -169,12 +213,16 @@ class Paused(InputError):
 
 # 通道别名。两个集合是**互斥**的：一个请求要么走后台、要么走前台，不存在
 # "先试后台、不行再前台"—— 那等于偷偷抢焦点。
-BACKGROUND_DELIVERIES = frozenset({"message", "post", "postmessage", "msg", "background", "bg"})
+BACKGROUND_DELIVERIES = frozenset({"background", "bg"})
 FOREGROUND_DELIVERIES = frozenset({"send_input", "sendinput", "send", "input", "foreground", "fg"})
+# 已移除的通道名：仍然认得，好给出"去哪儿"的明确错误，而不是"不认识"。
+REMOVED_DELIVERIES = frozenset({"message", "post", "postmessage", "msg"})
 
 
 def delivery_mode(delivery: object) -> str:
-    """把各种写法归一成 ``send_input`` / ``message`` / ``auto`` / ``background``。
+    """把各种写法归一成 ``send_input`` / ``auto`` / ``background``。
+
+    已移除的 ``message`` 一类写法抛 ``ChannelRemoved``（带去向提示）。
 
     ``foreground`` 与 ``send_input`` 是同一件事（都用当前焦点、都动真实指针），
     只在返回值里保留调用方写的是哪个，便于日志区分意图。
@@ -182,15 +230,15 @@ def delivery_mode(delivery: object) -> str:
     mode = str(delivery or "auto").strip().lower()
     if mode in FOREGROUND_DELIVERIES:
         return "send_input"
-    if mode in ("post", "postmessage", "msg", "message"):
-        return "message"
+    if mode in REMOVED_DELIVERIES:
+        raise ChannelRemoved(removed_channel_message(delivery), delivery=mode)
     if mode in ("background", "bg"):
         return "background"
     if mode in ("", "auto"):
         return "auto"
     raise InputError(
         f"不认识的 delivery {delivery!r}；可用 "
-        "send_input / foreground / message / background / auto"
+        "send_input / foreground / background / auto"
     )
 
 
@@ -660,16 +708,14 @@ def click(x: int, y: int, *, button: str = "left", count: int = 1,
     delivery:
       "send_input" / "foreground"
                     只走系统队列（最像真人，要求前台；会移动真实指针并切前台）
-      "message"     只投窗口消息（不动光标、不切前台，但很多框架不认）
       "background"  明确的后台通道：**必须绑定 hwnd**（或 window 写法），
                     目标里的元素优先走 UIA Invoke，否则投窗口消息；
                     拿不到可投递的窗口就**报错**，不降级成 SendInput
       "auto"        先试 send_input；**只有明确观察到光标没动**才再投一次消息
 
-    ``background`` 与 ``message`` 的差别只在失败时的行为：``message`` 是底层
-    原语，失败就回 ``sent: False`` 让调用方自己判断；``background`` 是给
-    上层（``/act``、MCP）用的声明式选项，失败必须是一个**明确的错误**，
-    不能被"再试一次前台"掩盖过去。
+    ``background`` 是给上层（``/act``、MCP）用的声明式选项，失败必须是一个
+    **明确的错误**，不能被"再试一次前台"掩盖过去。旧的 ``message`` 通道已移除
+    （``ChannelRemoved``），只剩 ``auto`` 内部那次"光标确实没动"的补投。
     """
     _require()
     btn = str(button or "left").strip().lower()
@@ -747,7 +793,11 @@ def click(x: int, y: int, *, button: str = "left", count: int = 1,
 
 def _click_message(x: int, y: int, mkflag: int, down: int, up: int,
                    count: int, delay_ms: int) -> dict:
-    """把带 lParam 坐标的鼠标消息直接投给那个坐标上的窗口。"""
+    """把带 lParam 坐标的鼠标消息直接投给那个坐标上的窗口。
+
+    只剩 ``auto`` 的补投在用（SendInput 明确没让光标动时再试一次）。显式的
+    ``delivery="message"`` 已移除 —— 那部分交给 cua-windows 的后台鼠标。
+    """
     _paused_guard()
     target = window_at(x, y)
     hwnd = target["hwnd"]

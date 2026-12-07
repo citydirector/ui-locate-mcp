@@ -33,6 +33,15 @@ POINT 副本**再 ``ScreenToClient``：复用同一个 POINT 会让第二层拿�
 自绘界面一律 ``BACKGROUND_UNAVAILABLE``，**绝不回落前台**：那些框架把
 posted 消息当噪声，回落前台则等于抢用户的焦点。
 
+与 cua-windows 的分工
+---------------------
+DSH 0.2.3 起官方 cua-windows 默认就用窗口消息做后台鼠标 / 键盘（按授权窗口
+下探、AttachThreadInput + SetKeyboardState 带修饰键、按窗口记住按住状态）。
+普通桌面程序的后台输入交给它；本模块只留它没有的部分：白名单、UIA Invoke
+优先、WM_ACTIVATE、模态弹窗改投。原来这里还有一组没接上任何入口的
+WM_KEYDOWN/UP 投递函数，与 cua-windows 的后台按键完全重叠，0.8.0 删掉了。
+两条后台通道**不共享**按住状态，不要在同一个窗口上交替使用。
+
 ``dispatched`` 只表示"消息进了队列 / Invoke 返回了 S_OK"，不代表界面认账。
 是否真的生效由 ``/act`` 的截图证据回答（见 ``act`` 的 ``verified``）。
 """
@@ -58,8 +67,6 @@ MAX_DEPTH = 8
 
 WM_ACTIVATE = 0x0006
 WA_ACTIVE = 1
-WM_KEYDOWN = 0x0100
-WM_KEYUP = 0x0101
 WM_MOUSEMOVE = 0x0200
 WM_LBUTTONDOWN = 0x0201
 WM_LBUTTONUP = 0x0202
@@ -285,19 +292,6 @@ def _make_lparam(x: int, y: int) -> int:
     return ((int(y) & 0xFFFF) << 16) | (int(x) & 0xFFFF)
 
 
-def _key_lparam(scan: int, *, up: bool = False) -> int:
-    """WM_KEYDOWN / WM_KEYUP 的 lParam（MAA ``make_key*_lparam`` 同一套位）。
-
-    bit 16-23 = 扫描码，bit 30 = 之前是按下状态，bit 31 = 正在抬起。很多程序
-    靠这两位区分"自动重复"和"真的松开"；只填扫描码会让它们把 keyup 当成
-    又一次按下。
-    """
-    value = 1 | ((int(scan) & 0xFF) << 16)
-    if up:
-        value |= (1 << 30) | (1 << 31)
-    return value
-
-
 class _Budget:
     """每个 Win32 调用之间的预算检查。超了就明确失败，不无限拖。"""
 
@@ -517,22 +511,6 @@ def _active_popup_target(target: dict, x: float, y: float, *,
         return target
     return candidate
 
-
-def _key_messages(hwnd: int, vk: int, scan: int, *, count: int = 1,
-                  delay_ms: int = 0) -> dict:
-    """WM_KEYDOWN / WM_KEYUP。lParam 由 ``_key_lparam`` 给（bit30/31 齐全）。"""
-    down, up = _key_lparam(scan), _key_lparam(scan, up=True)
-    posted: list[str] = []
-    for _ in range(max(1, int(count))):
-        if not _post(hwnd, WM_KEYDOWN, int(vk), down):
-            return {"sent": False, "posted": posted, "reason": "WM_KEYDOWN 被拒绝"}
-        posted.append("keydown")
-        if delay_ms:
-            _sleep(delay_ms / 1000.0)
-        if not _post(hwnd, WM_KEYUP, int(vk), up):
-            return {"sent": False, "posted": posted, "reason": "WM_KEYUP 被拒绝"}
-        posted.append("keyup")
-    return {"sent": True, "posted": posted}
 
 def click(x: float | None = None, y: float | None = None, *, hwnd: int = 0,
           window: Any = None, button: str = "left", count: int = 1,

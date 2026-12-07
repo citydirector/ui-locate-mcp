@@ -14,7 +14,11 @@
 
 **边界：能动手，但不保证动手生效。**
   想只拿坐标，用 `locate_text` / `detect_elements` / `find_all`，再自己调
-  `cua_driver_native__click(scope="desktop", x=, y=)`。
+  `cua_driver_native__click(scope="desktop", x=, y=)`，或者交给 cua-windows
+  （DSH computer-use bundle 的 `cua_run_code`；它的坐标相对所选窗口，要减去窗口
+  原点）。挂载了 cua-windows 时，普通桌面程序的后台点击归它；ui-locate 管定位、
+  白名单 / UIA / 弹窗改投（delivery="background"）、游戏与 adb。两条后台通道
+  不共享按住的键位，不要在同一个窗口上交替使用。
   想让一次调用把「找 → 做 → 验」走完，用 `ui_locate_act` / `ui_locate_steps`。
   后者会回带独立的 `verified`：`true` 才算看到效果，`false` 是确实没变化，
   `null` 是**没法判断**（抓屏被拦）。判成败看 `verified`，不要只看 `ok`。
@@ -387,7 +391,8 @@ def locate_text(
 
     返回 JSON：{ok, matched, score, x, y, w, h, elements, origin}
       x / y 已经是**屏幕绝对坐标**，可直接交给
-      `cua_driver_native__click(scope="desktop", x=x, y=y)`。
+      `cua_driver_native__click(scope="desktop", x=x, y=y)`；交给 cua-windows
+      （`cua_run_code`）时它要的是相对所选窗口的坐标，先减去窗口左上角。
       副屏原点为负时也已算进去，调用方不必再换算。
 
     排序规则：完全相等 > 以查询词开头/结尾 > 包含；同档内「文字长度越接近
@@ -739,7 +744,8 @@ def ui_locate_act(
                     先试 UIA（InvokePattern），失败落目标窗口的 PostMessage；
                     Chromium / WinUI3 / UWP / 游戏这类自绘框架直接
                     BACKGROUND_UNAVAILABLE，**绝不回落前台**
-                    "message" —— 底层名字：只投窗口消息（旧写法，按屏幕坐标找窗口）
+                    "message" —— 0.8.0 已移除，回 CHANNEL_REMOVED：普通桌面程序
+                    的后台点击请用 cua-windows（cua_run_code）
       hwnd        目标窗口句柄。delivery="background" 时**必填**：由
                   ui_locate_windows 取得。坐标只说"点哪儿"，不说明"点进谁的窗口"
       activate    后台通道投递前要不要先让目标"看起来是活的"：
@@ -788,8 +794,9 @@ def ui_locate_act(
 
     判读要点：`ok: true, verified: false` 表示「点了但屏幕上没看出变化」——
     目标可能没吃到这次点击，也可能界面本来就不会变（比如点空白处）。
-    这种情况换 delivery="background" + hwnd 再试一次（不抢前台），或者
-    换一个更稳定的目标。`verify.size_changed=true` 表示两次截图尺寸不同
+    这种情况换 delivery="background" + hwnd 再试一次（不抢前台；目标不在
+    白名单时回 BACKGROUND_UNAVAILABLE，普通桌面程序就交给 cua-windows 的
+    cua_run_code），或者换一个更稳定的目标。`verify.size_changed=true` 表示两次截图尺寸不同
     （窗口改了大小/换了显示器）：那不算动作生效，也不算没生效。
     """
     _refused = _managed_refusal("ui_locate_act")

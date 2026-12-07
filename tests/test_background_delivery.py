@@ -31,14 +31,31 @@ class DeliveryModeTests(unittest.TestCase):
         cases = {
             "send_input": "send_input", "sendinput": "send_input",
             "foreground": "send_input", "fg": "send_input", "input": "send_input",
-            "message": "message", "post": "message", "postmessage": "message",
-            "msg": "message",
             "background": "background", "bg": "background",
             "auto": "auto", "": "auto", None: "auto",
         }
         for raw, want in cases.items():
             with self.subTest(raw=raw):
                 self.assertEqual(actions.delivery_mode(raw), want)
+
+    def test_removed_message_aliases_point_to_cua_windows(self):
+        for raw in ("message", "post", "postmessage", "msg", "MESSAGE"):
+            with self.subTest(raw=raw):
+                with self.assertRaises(actions.ChannelRemoved) as ctx:
+                    actions.delivery_mode(raw)
+                err = ctx.exception
+                self.assertIsInstance(err, actions.InputError)
+                self.assertEqual(err.code, "CHANNEL_REMOVED")
+                body = err.body()
+                self.assertFalse(body["ok"])
+                self.assertFalse(body["dispatched"])
+                self.assertIn("cua-windows", str(err))
+                self.assertIn("cua_run_code", body["hint"])
+                self.assertIn('delivery="background"', body["hint"])
+
+    def test_removed_set_is_disjoint_from_live_channels(self):
+        self.assertFalse(actions.REMOVED_DELIVERIES & actions.BACKGROUND_DELIVERIES)
+        self.assertFalse(actions.REMOVED_DELIVERIES & actions.FOREGROUND_DELIVERIES)
 
     def test_unknown_is_rejected_loudly(self):
         with self.assertRaises(actions.InputError) as ctx:
@@ -135,12 +152,12 @@ class BackgroundClickTests(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, "post_failed")
         self.assertFalse(ctx.exception.body()["dispatched"])
 
-    def test_message_channel_keeps_raw_sent_false(self):
-        with mock.patch.object(actions, "_click_message",
-                               return_value={"sent": False, "reason": "该坐标上没有窗口"}), \
-                mock.patch.object(actions, "_send", boom):
-            report = actions.click(1, 2, delivery="message")
-        self.assertFalse(report["message"]["sent"])
+    def test_message_channel_is_removed_before_anything_is_sent(self):
+        with mock.patch.object(actions, "_click_message", boom), \
+                mock.patch.object(actions, "_send", boom), \
+                mock.patch.object(actions, "_cursor_or_none", boom):
+            with self.assertRaises(actions.ChannelRemoved):
+                actions.click(1, 2, delivery="message")
 
     def test_foreground_never_falls_back_even_when_cursor_stays(self):
         still = {"x": 5, "y": 5}
@@ -190,11 +207,27 @@ class DeliveryPlanTests(unittest.TestCase):
                 self.assertEqual(code, "BACKGROUND_UNAVAILABLE")
                 self.assertIn("foreground", reason)
 
-    def test_message_on_non_click_is_a_different_code(self):
-        plan, reason, code = A.delivery_plan("type", {"delivery": "message"})
-        self.assertIsNone(plan)
-        self.assertEqual(code, "CHANNEL_UNSUPPORTED")
-        self.assertIn("type", reason)
+    def test_message_is_removed_for_every_action(self):
+        for action in ("click", "double_click", "right_click", "type", "drag"):
+            for raw in ("message", "post", "msg"):
+                with self.subTest(action=action, raw=raw):
+                    plan, reason, code = A.delivery_plan(action, {"delivery": raw})
+                    self.assertIsNone(plan)
+                    self.assertEqual(code, "CHANNEL_REMOVED")
+                    self.assertIn("cua-windows", reason)
+                    self.assertIn("background", reason)
+
+    def test_background_refusal_for_non_click_mentions_cua_windows(self):
+        _plan, reason, _code = A.delivery_plan("drag", {"delivery": "background"})
+        self.assertIn("cua-windows", reason)
+
+    def test_class_refusal_hint_hands_off_to_cua_windows(self):
+        err = actions.BackgroundUnavailable("x", reason="class_not_allowed")
+        self.assertIn("cua-windows", err.body()["hint"])
+        self.assertIn("按住状态", err.body()["hint"])
+        # hwnd 缺失这类与框架无关的拒绝不该把人往 cua-windows 推
+        plain = actions.BackgroundUnavailable("x", reason="hwnd_required")
+        self.assertNotIn("cua-windows", plain.body()["hint"])
 
     def test_foreground_explicit(self):
         self.assertEqual(A.delivery_plan("click", {"delivery": "foreground"}),

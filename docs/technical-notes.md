@@ -490,15 +490,38 @@ DirectML 与 CPU 的输出最大绝对误差 5.8e-4（值域 0~654），可忽�
 后来发现结论下早了。同一条代码，在**桌面程序处于前台**时 `cursor_moved: true`，
 换到全屏游戏捕获鼠标时又全部失灵。也就是说**限制来自前台那个程序对鼠标的独占，
 不是本进程的权限**，换一个前台就可能变。所以现在服务里保留了 `actions.py`，
-提供 `send_input` / `message` 两条通道，由调用方按场景选。
+提供 `send_input` / `message` 两条通道，由调用方按场景选。（0.8.0 起显式的 `message`
+通道已移除，见下文「与 cua-windows 的分工」；`auto` 里那次「光标确实没动」的补投还在。）
 
 真正该记住的不是「能不能做」，而是**别靠 `ok` 判断做没做成**：
 - `ok` 只表示编排跑完了；
 - `verified` 才是「屏幕上真的变了没有」；
 - 抓屏被拦时 `verified` 给 `null`（没法判断），**不要当失败重试** —— 可能点两次。
 
-仍然推荐：拿不准的时候，定位交给这套工具，点击交给 `cua_driver_native__click`。
-它绕开了前台锁的问题，代价是多一次往返。
+仍然推荐：拿不准的时候，定位交给这套工具，点击交给 `cua_driver_native__click`
+或 cua-windows（DSH 0.2.3 computer-use bundle 的 `cua_run_code`）。
+它们绕开了前台锁的问题，代价是多一次往返。
+
+### 与 cua-windows 的分工（0.8.0）
+
+DSH 0.2.3-alpha.4 的 cua-windows（上游 5f11c2a）默认就用窗口消息做后台鼠标：按授权
+窗口用 `ChildWindowFromPointEx` 逐层下探、`PostMessage` WM_MOUSEMOVE/DOWN/UP、
+修饰键靠 `AttachThreadInput` + `SetKeyboardState`、按窗口记住按住的键位与鼠标键、
+识别双击，后台按键（`pressKey` / `sendKeyEvent`）同理。逐个函数对照之后：
+
+| ui-locate 路径 | 上游是否完全覆盖 | 处理 |
+| --- | --- | --- |
+| `delivery="message"`（`WindowFromPoint` + 裸 PostMessage 点击，无白名单 / UIA / 激活 / 弹窗） | 是（上游 `ClickWindowMouse` 还多了下探、修饰键、双击） | 移除，回 `CHANNEL_REMOVED` 并指向 cua-windows |
+| `background._key_messages` / `_key_lparam`（裸 WM_KEYDOWN/UP，没有任何入口调用） | 是（上游 `PressWindowKey` 带键盘状态） | 删除死代码 |
+| `delivery="background"`：白名单、UIA Invoke 优先、`WM_ACTIVATE`、模态弹窗改投 | 否 | 保留 |
+| `auto` 的 SendInput → 光标没动才补投消息 | 否（上游不做前台失败后的自动补投） | 保留 |
+| 相对指针、扫描码按键、adb、截图验证 | 否 | 保留 |
+
+挂载了 cua-windows 时：普通桌面程序的后台点击交给它；ui-locate 负责定位、白名单 /
+UIA / 弹窗那几类、游戏与 adb。**两条后台通道不共享按住状态**：cua-windows 的
+`PressedKeys` / `MouseCapture` 记在它自己的窗口对象上，ui-locate 看不见，反之亦然 ——
+在同一个窗口上交替投递，修饰键和按住的鼠标键会对不上。cua-windows 的坐标相对所选
+窗口（先观察窗口），不是 ui-locate 返回的屏幕绝对坐标。
 
 ## find() 的排序：长度比置信度更可信，且要先剥图标噪声
 

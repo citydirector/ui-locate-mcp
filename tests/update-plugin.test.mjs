@@ -578,6 +578,9 @@ check("index：ui_locate_setup 的参数按类型校验，且工具定义能被�
     assert.ok(tool, "工具必须注册")
     // 长任务：超时给足，否则下 200MB 的时候会被判死。
     assert.ok(tool.timeoutMs >= 600_000, `timeoutMs 太小：${tool.timeoutMs}`)
+    // 准备的是本机运行环境，与一次调用选中的执行环境无关：不声明的话，
+    // DSH 0.2.3 选了远端环境时会把它拒成 ENVIRONMENT_UNSUPPORTED。
+    assert.equal(tool.environment, "independent")
 
     // force 声明成 boolean，给字符串就必须当场拒——这是 defineTool 包的
     // 那一层校验，裸 ctx.tools.register 没有。这里走的是真 apply 路径，
@@ -1249,6 +1252,21 @@ test("tool：execute 之前按 parameters 校验实参", async () => {
   await assert.rejects(() => tool.execute({}), /"action" is required/)
   // 传了非对象
   await assert.rejects(() => tool.execute("nope"), /arguments must be an object/)
+})
+
+test("tool：environment 原样透传，不给就不带这个键，乱写当场拒", async () => {
+  const { defineTool } = await import("../plugin/tool.mjs")
+  const base = {
+    name: "x",
+    parameters: { type: "object", additionalProperties: false, properties: {} },
+    output: { schema: { type: "object", additionalProperties: true }, render: () => [] },
+    execute: async () => ({}),
+  }
+  for (const environment of ["bound", "explicit", "independent"]) {
+    assert.equal(defineTool({ ...base, environment }).environment, environment)
+  }
+  assert.ok(!("environment" in defineTool(base)), "没声明就别替宿主假设")
+  assert.throws(() => defineTool({ ...base, environment: "remote" }), /environment must be one of/)
 })
 
 test("tool：返回的定义只有宿主认得的字段", async () => {

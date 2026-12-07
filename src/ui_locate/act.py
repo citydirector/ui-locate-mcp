@@ -50,6 +50,7 @@ import time
 from typing import Any, Callable
 
 from ui_locate import griddiff
+from ui_locate.handoff import removed_channel_hint, removed_channel_message
 
 # 一次动作结束后到「画面稳定」的默认等待。200ms 覆盖大多数界面切换动画的
 # 首帧到可见变化；再长就是白等 —— 需要更久的场景由调用方显式给 settle_ms。
@@ -248,8 +249,9 @@ def delivery_plan(action: str, spec: dict) -> tuple[str | None, str | None, str 
     与其猜一个不可靠的实现，不如明确说"不支持"。
 
     拒绝码分三种，因为调用方要做的事不一样：``BACKGROUND_UNAVAILABLE`` 是
-    "这个动作没有后台实现"（可改用 foreground 或放弃），``CHANNEL_UNSUPPORTED``
-    是"这个动作只能走前台"（同上），``BAD_DELIVERY`` 是拼错了（改单词即可）。
+    "这个动作没有后台实现"（可改用 foreground、交给 cua-windows 或放弃），
+    ``CHANNEL_REMOVED`` 是"这条通道已经移除"（``message`` 一类，换 cua-windows /
+    background / foreground），``BAD_DELIVERY`` 是拼错了（改单词即可）。
     """
     raw = str(spec.get("delivery") or "").strip().lower()
     if not raw or raw == "auto":
@@ -262,15 +264,15 @@ def delivery_plan(action: str, spec: dict) -> tuple[str | None, str | None, str 
         if action in _CLICK_ACTIONS:
             return "background", None, None
         return None, (
-            f"{action} 没有后台实现：目前只有点击类动作能只投窗口消息。"
-            "要执行这个动作请用 delivery=\"foreground\"（会移动真实指针并切换前台）。"
+            f"{action} 没有后台实现：ui-locate 的后台通道只做点击类动作。"
+            "要执行这个动作请用 delivery=\"foreground\"（会移动真实指针并切换前台）；"
+            "挂载了 cua-windows 时，普通桌面程序的后台移动 / 拖动 / 按键可以交给它"
+            "（cua_run_code / computer-use bundle）。"
         ), "BACKGROUND_UNAVAILABLE"
     if raw in _MSG_ALIASES:
-        if action in _CLICK_ACTIONS:
-            return "message", None, None
-        return None, (
-            f"{action} 不支持 message 通道：目前只有点击类动作能只投窗口消息。"
-        ), "CHANNEL_UNSUPPORTED"
+        # 0.8.0 起移除：裸 PostMessage 点击已被 cua-windows 的后台鼠标完整覆盖。
+        # 仍然认得这个词，好在**动手之前**说清楚该去哪儿，而不是报"不认识"。
+        return None, removed_channel_message(raw), "CHANNEL_REMOVED"
     return (None,
             f"不认识的 delivery {raw!r}；可用 foreground / background / message / auto",
             "BAD_DELIVERY")
@@ -836,6 +838,8 @@ def act(
             "delivery": str(spec.get("delivery") or "").strip().lower(),
             "timings": timings,
         })
+        if plan_code == "CHANNEL_REMOVED":
+            result["hint"] = removed_channel_hint()
         return result
     if plan:
         params["delivery"] = plan

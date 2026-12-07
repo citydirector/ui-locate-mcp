@@ -566,35 +566,17 @@ class PopupTests(BackgroundCase):
         self.assertIsNone(out["popup"])
 
 
-class KeyLparamTests(BackgroundCase):
-    """keydown / keyup 的 lParam 位：bit30/31 不能少。"""
+class RemovedKeyMessagesTests(unittest.TestCase):
+    """0.8.0 删掉了没有入口的 WM_KEYDOWN/UP 投递：后台按键归 cua-windows。
 
-    def test_keydown_bits(self):
-        self.assertEqual(bg._key_lparam(0x1C), 1 | (0x1C << 16))
+    这里钉住"确实删了"，防止哪天又悄悄长回一条与 cua-windows 抢同一窗口
+    按住状态的键盘通道。
+    """
 
-    def test_keyup_sets_previous_state_and_transition_bits(self):
-        value = bg._key_lparam(0x1C, up=True)
-        self.assertEqual(value, 1 | (0x1C << 16) | (1 << 30) | (1 << 31))
-
-    def test_scan_code_is_masked_to_one_byte(self):
-        self.assertEqual(bg._key_lparam(0x11C), 1 | (0x1C << 16))
-
-    def test_key_messages_post_down_then_up(self):
-        out = bg._key_messages(0x300, 0x0D, 0x1C)
-        self.assertTrue(out["sent"])
-        self.assertEqual([m for (_h, m, _w, _l) in self.world.posted],
-                         [bg.WM_KEYDOWN, bg.WM_KEYUP])
-        self.assertEqual(self.world.posted[0][2], 0x0D)
-        self.assertEqual(self.world.posted[1][2], 0x0D)
-        self.assertEqual(self.world.posted[0][3], 1 | (0x1C << 16))
-        self.assertEqual(self.world.posted[1][3],
-                         1 | (0x1C << 16) | (1 << 30) | (1 << 31))
-
-    def test_key_messages_report_refusal(self):
-        self.world.post_ok = False
-        out = bg._key_messages(0x300, 0x0D, 0x1C)
-        self.assertFalse(out["sent"])
-        self.assertEqual(out["reason"], "WM_KEYDOWN 被拒绝")
+    def test_key_message_helpers_are_gone(self):
+        for name in ("_key_messages", "_key_lparam", "WM_KEYDOWN", "WM_KEYUP"):
+            with self.subTest(name=name):
+                self.assertFalse(hasattr(bg, name))
 
 
 if __name__ == "__main__":

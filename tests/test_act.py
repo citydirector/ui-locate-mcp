@@ -320,6 +320,21 @@ class ActTests(unittest.TestCase):
         self.assertEqual(out["verify"]["kind"], "screen")
         self.assertIn("act_ms", out["timings"])
 
+    def test_removed_message_channel_refused_before_capture_or_input(self):
+        touched = []
+
+        def capture(_m):
+            touched.append("capture")
+            return "IMG"
+
+        out = self._act({"text": "确定", "delivery": "message", "verify": "screen"},
+                        perform=lambda a, p: touched.append(a), capture=capture)
+        self.assertFalse(out["ok"])
+        self.assertEqual(out["code"], "CHANNEL_REMOVED")
+        self.assertFalse(out["dispatched"])
+        self.assertIn("cua_run_code", out["hint"])
+        self.assertEqual(touched, [], "已移除的通道不该先抓屏或动手")
+
     def test_perform_exception_becomes_structured_failure(self):
         def boom(_a, _p):
             raise RuntimeError("SendInput 一条事件都没送出去")

@@ -59,10 +59,18 @@ DESKTOP_POST_ROUTES = frozenset({
 ALLOWED_GET = frozenset({"/health"})
 ALLOWED_POST = frozenset({"/locate-image", "/compare-images", "/pause", "/resume"})
 
-# 托管模式下桌面操作要去**另一个实例**做：独立（standalone）实例的
-# `ui_locate_act` + delivery="background"。把被拒的工具名写进 hint 只会让
-# 代理换个名字再撞一次同样的墙，所以这里只写真实能用上的入口。
-_HOST_TOOLS = "独立（standalone）实例的 ui_locate_act 并传 delivery=\"background\""
+# 托管模式下桌面操作要去**别处**做。DSH 0.2.3 起官方 cua-windows 默认就用窗口
+# 消息做后台鼠标，所以普通桌面程序的后台点击归它；ui-locate 只在它没有的场景
+# 出手：白名单 / UIA Invoke / 弹窗改投（独立实例的 background）、游戏、adb。
+# 把被拒的工具名写进 hint 只会让代理换个名字再撞一次同样的墙，所以这里只写
+# 真实能用上的入口。
+_HOST_TOOLS = (
+    "cua-windows（cua_run_code / computer-use bundle：普通桌面程序的后台点击、移动、"
+    "拖动、按键）；需要白名单 / UIA Invoke / 弹窗改投时，用独立（standalone）实例的 "
+    "ui_locate_act 并传 delivery=\"background\"；游戏（pointer=\"relative\"）与 adb"
+    "（window=\"adb:…\"）也走独立实例的 ui_locate_act。两条后台通道不共享按住状态，"
+    "不要在同一个窗口上交替使用"
+)
 
 
 def enabled() -> bool:
@@ -91,7 +99,7 @@ def refusal(where: str, *, method: str = "", contract: int = CONTRACT_VERSION) -
         "error": (
             "托管模式：本服务不提供自主桌面能力（抓屏 / 列窗口 / 切前台 / 注入输入）。"
         ),
-        "hint": "托管实例不提供桌面能力；桌面操作请用" + _HOST_TOOLS + "；"
+        "hint": "托管实例不提供桌面能力；桌面操作请用 " + _HOST_TOOLS + "；"
                 "只分析给定图片请用 /locate-image 或 ui_locate_image；"
                 "比较两张给定图片请用 /compare-images。",
     }

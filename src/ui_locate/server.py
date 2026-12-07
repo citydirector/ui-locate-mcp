@@ -963,7 +963,7 @@ class Handler(BaseHTTPRequestHandler):
         窗口」，解析失败不该让整条指令失败；而后台投递没有句柄就无处投递，
         此时宁可直接报「窗口不存在」，也不要落到后面变成误导性的「需要 hwnd」。
         """
-        if str(spec.get("delivery") or "").strip().lower() not in ("background", "message"):
+        if str(spec.get("delivery") or "").strip().lower() not in actions.BACKGROUND_DELIVERIES:
             return
         if spec.get("hwnd") not in (None, "", 0):
             return
@@ -1093,7 +1093,7 @@ class Handler(BaseHTTPRequestHandler):
 
         目标窗口怎么定：params 里有窗口写法（来自 window= / monitor="window:…"）就用它；
         否则用点击点下面那个顶层窗口；纯键盘动作又没给窗口 → 不动前台。
-        focus=false 关掉；后台通道（message / background）不需要前台，也跳过。
+        focus=false 关掉；后台通道（background）不需要前台，也跳过；已移除的 message 同样不切。
         """
         want = params.pop("focus", "auto")
         win = params.pop("window", None)
@@ -1101,7 +1101,12 @@ class Handler(BaseHTTPRequestHandler):
             return None
         # 后台通道的前提就是"不动前台"：这里要是照切，PostMessage 虽然还能
         # 送到，但用户的焦点已经被抢走了 —— 那就不是后台了。
-        if str(params.get("delivery") or "").strip().lower() in actions.BACKGROUND_DELIVERIES:
+        delivery = str(params.get("delivery") or "").strip().lower()
+        if delivery in actions.BACKGROUND_DELIVERIES:
+            return None
+        # 已移除的 message 通道会在输入层被拒（CHANNEL_REMOVED）：被拒之前
+        # 先把前台切走，等于为一次注定失败的请求抢了用户的焦点。
+        if delivery in actions.REMOVED_DELIVERIES:
             return None
         if not actions.available():
             return None

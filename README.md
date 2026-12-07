@@ -135,8 +135,26 @@ Before the mouse sequence it may post one `WM_ACTIVATE` so the control treats it
 Pass `window=` (title or part of it, or a handle) to `ui_locate_marks`, `ui_locate_act` or `ui_locate_diff`:
 
 - Capture tries Windows Graphics Capture first: it reads the window from the compositor, so a game covered by the chat window is still captured, GPU-rendered content included, cropped to the client area. One session per window stays open while frames are being requested (closed after 15 s idle), so repeated grabs during watch/wait are nearly free. If WGC fails or returns black it falls back to `PrintWindow`, then to cropping a monitor capture. `UI_LOCATE_WINDOW_CAPTURE` / `"window_capture"`: `auto` (default), `wgc`, `printwindow`, `screen`. WGC needs the `windows-capture` package; the plugin installs it with `--no-deps` (its metadata asks for `opencv-python`, which clashes with `opencv-python-headless`). On Windows 10 a yellow capture border may show around the window; Windows 11 turns it off.
-- Input channel and focus are separate decisions (`delivery=`). `auto` (default) sends input to the foreground window and, for clicks, falls back to window messages only when the cursor demonstrably did not move. `foreground` always takes the foreground path and may move the real pointer. `background` posts window messages only — it never focuses and never moves the pointer — and refuses with `BACKGROUND_UNAVAILABLE` (or `BACKGROUND_UNKNOWN` when UIA`s outcome is unknowable) when the target window cannot take them, instead of quietly escalating to SendInput. Background exists for the click family (single/double/right/middle); keyboard, scroll, drag and move need `foreground`. It is a message route, not a guarantee: some frameworks ignore posted clicks, so inspect `dispatched`. Without `window=`, mouse actions focus the window under the point; `focus="off"` disables it. `performed.focus` reports whether it worked.
+- Input channel and focus are separate decisions (`delivery=`). `auto` (default) sends input to the foreground window and, for clicks, falls back to window messages only when the cursor demonstrably did not move. `foreground` always takes the foreground path and may move the real pointer. `background` posts window messages only — it never focuses and never moves the pointer — and refuses with `BACKGROUND_UNAVAILABLE` (or `BACKGROUND_UNKNOWN` when UIA`s outcome is unknowable) when the target window cannot take them, instead of quietly escalating to SendInput. Background exists for the click family (single/double/right/middle); keyboard, scroll, drag and move need `foreground` here — or cua-windows, see below. It is a message route, not a guarantee: some frameworks ignore posted clicks, so inspect `dispatched`. The old `delivery="message"` (and `post` / `msg`) was removed in 0.8.0 and now answers `code: "CHANNEL_REMOVED"` with a hint, before anything is captured or sent. Without `window=`, mouse actions focus the window under the point; `focus="off"` disables it. `performed.focus` reports whether it worked.
 - Marks taken with `window=` keep it, so `ui_locate_act(mark=…)` later focuses and verifies that window.
+
+### Division of labor with cua-windows
+
+Since DSH 0.2.3, the official cua-windows (the computer-use bundle; the model reaches it through `cua_run_code`) sends background mouse input through window messages by default: it descends child windows of an authorized window, posts `WM_*` mouse messages, carries modifiers through `AttachThreadInput` + `SetKeyboardState`, remembers held buttons per window and detects double-clicks; background keys work the same way. With cua-windows mounted:
+
+| Task | Use |
+| --- | --- |
+| Background click / move / drag / keys on an ordinary desktop app | cua-windows (`cua_run_code`) |
+| Finding the target: OCR, detection, marks, frames, screenshot verification | ui-locate |
+| `#32770` dialogs, WinForms, UIA `Invoke`, modal-popup redirect, `WM_ACTIVATE` | ui-locate `delivery="background"` + `hwnd` |
+| Fullscreen games (relative pointer, scan codes) | ui-locate (`pointer="relative"`, `keys_mode="scancode"`) |
+| Android devices and emulators | ui-locate (`window="adb:…"`) |
+
+ui-locate returns screen-absolute coordinates; cua-windows takes coordinates relative to the window it observed, so subtract the window origin first.
+
+**Do not interleave the two background channels on one window.** Each keeps its own held-input state (modifier keys, pressed mouse buttons) and neither sees the other's, so a drag started in one and finished in the other, or a modifier held in one, ends up out of sync.
+
+What was handed back in 0.8.0: the plain `delivery="message"` click (`WindowFromPoint` + bare `PostMessage`, no whitelist, UIA, activation or popup logic), and an unreferenced `WM_KEYDOWN`/`WM_KEYUP` helper. Everything ui-locate adds on top — the whitelist, UIA first, activation, popup redirect, the `auto` fallback, games and adb — stays. Details: [technical notes](docs/technical-notes.md).
 
 ### Android devices (adb)
 
@@ -217,7 +235,7 @@ Fullscreen games often read the mouse and keyboard through Raw Input / DirectInp
 
 ### Managed mode
 
-The managed switch (`MANAGED_ENV` in `src/ui_locate/managed.py`) tells the Python service that a Host owns this desktop. Every autonomous desktop capability — capture, monitor and window listing, marks, watch, diff, steps, frames, focus, input — is then refused with HTTP `403` and `{"ok": false, "code": "CUA_MANAGED", ...}` naming the route and how to reach the Host instead. The refusal runs inside the HTTP process before routing, so posting straight to `/act` is refused exactly like the MCP tool; MCP repeats the check so a stale client learns the reason without a round trip, and `/health` stops enumerating screens and probing process integrity.
+The managed switch (`MANAGED_ENV` in `src/ui_locate/managed.py`) tells the Python service that a Host owns this desktop. Every autonomous desktop capability — capture, monitor and window listing, marks, watch, diff, steps, frames, focus, input — is then refused with HTTP `403` and `{"ok": false, "code": "CUA_MANAGED", ...}` naming the route and where to go instead: cua-windows for ordinary background input, a standalone ui-locate instance for the whitelist/UIA/popup cases, games and adb. The refusal runs inside the HTTP process before routing, so posting straight to `/act` is refused exactly like the MCP tool; MCP repeats the check so a stale client learns the reason without a round trip, and `/health` stops enumerating screens and probing process integrity.
 
 Three things stay available: `GET /health`, `POST /locate-image` and `POST /compare-images`. `health` reports `contractVersion`, `managed` and `capabilities` (`{"image": true, "compare": true, "desktop": false}`), so a Host can confirm it reached an instance that enforces the boundary — and can verify results — before sending anything. A Host should treat `capabilities.desktop === false` as part of the handshake, not just `managed: true`: a `true` or a missing `desktop` key means the service that answered is not the one enforcing the boundary (for instance an older standalone process on the same port), and the safe answer is to refuse the instance rather than fall back. A health response without `contractVersion` is likewise an older process: restart it rather than use it.
 
@@ -247,9 +265,10 @@ button disappear. See the [update audit](docs/update-audit.md).
 
 - If MCP will not start, check environment preparation and the virtual-environment Python before reconnecting.
 - `ok` means the action pipeline completed; inspect verification separately. `verified: false` or `null` is not confirmation that the intended action succeeded.
-- `delivery="background"` needs `hwnd=`/`window=` and covers the click family only. It is a message/UIA route, not universal background input: some frameworks ignore posted messages, and a UIA timeout is reported as `BACKGROUND_UNKNOWN` with `dispatched: null` — do not retry it blindly.
+- `delivery="background"` needs `hwnd=`/`window=` and covers the click family only. It is a message/UIA route, not universal background input: some frameworks ignore posted messages, and a UIA timeout is reported as `BACKGROUND_UNKNOWN` with `dispatched: null` — do not retry it blindly. A target outside the whitelist is refused with a hint to try cua-windows instead.
+- `CHANNEL_REMOVED` means the request asked for `delivery="message"`, which no longer exists: use cua-windows for ordinary background clicks, `background` for the whitelist/UIA/popup cases, or `foreground`.
 - `ui_locate_pause` stops every input path at once; `/health` keeps answering with `paused: true` while paused.
-- With the managed switch on, most tools return `CUA_MANAGED` on purpose; only `/health`, `/locate-image` and `/compare-images` remain. Desktop actions belong to a standalone instance's `ui_locate_act` with `delivery="background"`.
+- With the managed switch on, most tools return `CUA_MANAGED` on purpose; only `/health`, `/locate-image` and `/compare-images` remain. Ordinary background desktop input belongs to cua-windows (`cua_run_code`); the whitelist/UIA/popup cases, games and adb belong to a standalone instance's `ui_locate_act` (`delivery="background"` for the first).
 - Desktop permissions, focus, DPI and application frameworks affect input and capture. Locating a target does not guarantee it accepts synthetic input.
 - ONNX Runtime backend wheels share the same Python package name; rebuild rather than installing competing backends together.
 - OCR can miss or misread text. Inspect the screen or target text after important actions.
