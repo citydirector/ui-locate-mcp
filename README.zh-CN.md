@@ -276,7 +276,7 @@ python -m unittest discover -s tests -p "test_*.py"
 
 Python 测试需要相应依赖；真实模型和桌面冒烟还需要准备好的环境。历史性能与算法排障记录已移到[技术笔记](docs/technical-notes.md)，不作为当前机器的性能承诺。
 
-当前 [release.yml](.github/workflows/release.yml) 按版本标签或手动指定标签发布 npm。发布时需保持 package.json 与 pyproject.toml 的版本一致。
+当前 [release.yml](.github/workflows/release.yml) 按版本标签或手动指定标签发布 npm。npm 上已有的版本直接跳过；若因先前的运行刚发布过该版本而遇到 E409/E403，`scripts/publish-guard.mjs` 会等待 registry，仅当该版本来自同一提交（`gitHead`，没有 gitHead 时比对 tarball integrity）才以提示通过，其他情况照常失败。发布时需保持 package.json 与 pyproject.toml 的版本一致。
 
 ## 相关项目
 

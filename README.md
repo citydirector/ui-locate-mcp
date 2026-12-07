@@ -283,7 +283,7 @@ python -m unittest discover -s tests -p "test_*.py"
 
 Python tests need their dependencies; real-model and desktop smoke tests need a prepared environment. Historical measurements and algorithm notes are in [technical notes](docs/technical-notes.md), not a performance guarantee for other machines.
 
-The current [release.yml](.github/workflows/release.yml) publishes on version tags or manual dispatch with a tag. Keep package.json and pyproject.toml versions aligned when releasing.
+The current [release.yml](.github/workflows/release.yml) publishes on version tags or manual dispatch with a tag. A version that is already on npm is skipped; if npm answers E409/E403 because the version was just published by an earlier run, `scripts/publish-guard.mjs` waits for the registry and passes with a notice only when that version carries the same commit (`gitHead`, or the tarball integrity when no gitHead is exposed); anything else fails. Keep package.json and pyproject.toml versions aligned when releasing.
 
 ## Related projects
 
