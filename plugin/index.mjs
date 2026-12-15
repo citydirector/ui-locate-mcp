@@ -81,7 +81,7 @@ export const Config = z.object({
     .string()
     .default("")
     .volatile()
-    .description("检测模型的存放目录。留空则跟随运行目录下的 models/。已有模型可以指过来，省一次 80 MB 下载。"),
+    .description("检测模型的存放目录。留空则取设置页上次选定的位置（runtime.json 里的 modelDir），没有则用默认运行目录下的 models/；不随上面填的运行目录变化。已有模型可以指过来，省一次 80 MB 下载。"),
   backend: z
     .string()
     .default("")

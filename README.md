@@ -185,7 +185,7 @@ The Host row ID is `ui-locate-update`; the MCP row is `mcp-ui-locate`.
 | --- | --- | --- |
 | `pythonSync` | `true` | Synchronize the Python package with the bundle's declared version |
 | `runtimeDir` | Empty | Python environment, state and logs |
-| `modelDir` | Empty | Model directory; existing models can be reused |
+| `modelDir` | Empty | Model directory; empty uses the location last chosen on the settings page, otherwise `models/` under the default home (not under `runtimeDir`). Existing models can be reused |
 | `backend` | Empty | Reuse the saved selection; DirectML on first preparation |
 
 The default home follows `UI_LOCATE_HOME` → `DSH_HOME/ui-locate` → `LOCALAPPDATA/ui-locate`. Empty directory settings follow portable DSH data; explicit absolute paths require maintenance.

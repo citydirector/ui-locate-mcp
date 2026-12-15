@@ -62,7 +62,6 @@ window.__ModuleLoader__.load({
         'backend.cpu': '纯 CPU（最慢，没显卡时用）',
         'btn.prepare': '准备环境',
         'btn.repair': '重新安装',
-        'btn.save': '保存位置',
         'hint.first': '首次准备要下载约 130 MB 的依赖与 80 MB 的模型，视网速需要几分钟。',
         'degraded.title': '以下可选功能没装上，其他功能不受影响：',
         'degraded.rapidocr': 'OCR 文字识别 —— 只剩图标检测，纯文字按钮可能找不到',
@@ -110,7 +109,6 @@ window.__ModuleLoader__.load({
         'backend.cpu': 'CPU only (slowest; for machines without a GPU)',
         'btn.prepare': 'Prepare runtime',
         'btn.repair': 'Reinstall',
-        'btn.save': 'Save locations',
         'hint.first': 'The first run downloads about 130 MB of dependencies and an 80 MB model; give it a few minutes.',
         'degraded.title': 'These optional pieces did not install; everything else still works:',
         'degraded.rapidocr': 'OCR — icon detection only, so plain text buttons may be missed',
@@ -187,6 +185,7 @@ window.__ModuleLoader__.load({
           ]],
           ['例外', [
             'MCP 客户端启动 Python 的路径由环境变量 UI_LOCATE_HOME 或 DSH 数据目录决定，不读这个输入框。',
+            '这个值只影响本次准备环境把 venv 建在哪里，不会被记住：runtime.json 里没有它，Python 侧也只读默认运行目录下的 runtime.json。',
           ]],
           ['建议', [
             '一般留空。',
@@ -208,6 +207,7 @@ window.__ModuleLoader__.load({
           ]],
           ['Not affected', [
             'The path the MCP client uses to start Python comes from UI_LOCATE_HOME or the DSH data directory, not from this box.',
+            'The value only decides where this run builds the venv and is not remembered: runtime.json does not store it, and the Python side reads only the runtime.json under the default runtime directory.',
           ]],
           ['Advice', [
             'Leave it blank.',

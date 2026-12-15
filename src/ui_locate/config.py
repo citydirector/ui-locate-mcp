@@ -36,7 +36,7 @@ DSH 里，设置页是 **Host 侧插件**画的，而选定的目录最终要交
 
 所以插件在准备完环境后，把选择写进 ``<状态目录>/runtime.json``：
 
-    {"modelDir": "...", "backend": "directml", "home": "..."}
+    {"modelDir": "...", "backend": "directml"}
 
 Python 侧在解析模型目录和 provider 时会读它，放在环境变量之后、默认推导
 之前 —— 环境变量是「这一次手动覆盖」，runtime.json 是「上次在界面上选的」，

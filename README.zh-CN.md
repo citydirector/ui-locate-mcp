@@ -183,7 +183,7 @@ Host 行 ID 是 `ui-locate-update`，MCP 行 ID 是 `mcp-ui-locate`。
 | --- | --- | --- |
 | `pythonSync` | `true` | 将环境中的 Python 包同步到 bundle 声明的版本 |
 | `runtimeDir` | 空 | Python 环境、状态与日志目录 |
-| `modelDir` | 空 | 模型目录，可复用已有模型 |
+| `modelDir` | 空 | 模型目录；留空取设置页上次选定的位置，没有则用默认运行目录下的 `models/`（不随 `runtimeDir` 变化）。可复用已有模型 |
 | `backend` | 空 | 沿用已保存选择；首次默认 DirectML |
 
 默认运行目录按 `UI_LOCATE_HOME` → `DSH_HOME/ui-locate` → `LOCALAPPDATA/ui-locate` 选择。目录留空可跟随便携版的数据目录；显式绝对路径需要自行维护。
