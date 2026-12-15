@@ -687,6 +687,36 @@ test("runtime：目录建不出来时返回 false，不抛", async () => {
   }
 })
 
+// 自定义运行目录只决定 venv 建在哪；Python 只读默认状态目录下的 runtime.json。
+// 写到自定义目录里，modelDir / backend 就永远传不过去。
+
+test("runtime：runtimeSettingsHome 取默认目录，缺省时退回 home", async () => {
+  const { runtimeSettingsHome } = await import("../plugin/runtime.mjs")
+  assert.equal(runtimeSettingsHome({ home: "E:/custom", defaultHome: "D:/data/ui-locate" }), "D:/data/ui-locate")
+  // 默认目录与 home 相同：行为与改动前一致。
+  assert.equal(runtimeSettingsHome({ home: "D:/data/ui-locate", defaultHome: "D:/data/ui-locate" }), "D:/data/ui-locate")
+  assert.equal(runtimeSettingsHome({ home: "E:/custom" }), "E:/custom")
+  assert.equal(runtimeSettingsHome({ home: "E:/custom", defaultHome: "" }), "E:/custom")
+})
+
+test("runtime：自定义运行目录下 runtime.json 落在默认目录，不落在自定义目录", async () => {
+  const { runtimeSettingsHome, writeRuntimeSettings } = await import("../plugin/runtime.mjs")
+  const base = mkdtempSync(join(tmpdir(), "ui-locate-rt-"))
+  const defaultHome = join(base, "default")
+  const custom = join(base, "custom")
+  try {
+    const target = { home: custom, defaultHome, modelDir: "E:/models/x", backend: "cpu" }
+    assert.equal(await writeRuntimeSettings(runtimeSettingsHome(target), target), true)
+    assert.deepEqual(JSON.parse(readFileSync(join(defaultHome, "runtime.json"), "utf8")), {
+      modelDir: "E:/models/x",
+      backend: "cpu",
+    })
+    assert.equal(existsSync(join(custom, "runtime.json")), false)
+  } finally {
+    rmSync(base, { recursive: true, force: true })
+  }
+})
+
 // 写出去却读不回来，是这条通路最容易漏的一半：界面按默认值渲染、Python 按
 // 文件里的值找模型，两边各说一套——用户明明把模型指到现成的那一份，界面却
 // 说「模型缺失」，点一下又重新下载 77MB。

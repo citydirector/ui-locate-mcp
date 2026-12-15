@@ -906,6 +906,23 @@ export async function writeRuntimeSettings(home, { modelDir, backend } = {}) {
 }
 
 /**
+ * `runtime.json` 该写到哪个目录。
+ *
+ * Python 侧只按 `UI_LOCATE_HOME` 链推出的**默认**状态目录找这个文件
+ * （`config.state_dir()`），MCP 客户端启动时也只传这个目录；用户在设置页
+ * 填的自定义运行目录只决定 venv 建在哪。写到自定义目录里，Python 永远读不到，
+ * modelDir / backend 就不生效。所以一律写默认目录；没有默认目录信息时
+ * 才退回 `home`。
+ *
+ * @param target - `plan()` 的结果，带 `defaultHome` 与 `home`。
+ * @returns 该写入的目录。
+ */
+export function runtimeSettingsHome(target) {
+  if (typeof target?.defaultHome === "string" && target.defaultHome !== "") return target.defaultHome
+  return target?.home
+}
+
+/**
  * 读回上次写下的选择。
  *
  * 写出去却读不回来，是这条通路最容易漏的一半：界面按配置里的默认值渲染，

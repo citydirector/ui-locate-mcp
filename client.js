@@ -172,7 +172,7 @@ window.__ModuleLoader__.load({
       home: {
         zh: [
           ['作用', [
-            '决定 Python 环境（venv）、runtime.json 和日志放在哪个目录。',
+            '决定 Python 环境（venv）建在哪个目录。runtime.json 始终写在默认运行目录，不随这里变。',
             '准备环境时，venv 建在「运行目录/venv」。',
           ]],
           ['取值', [
@@ -185,7 +185,7 @@ window.__ModuleLoader__.load({
           ]],
           ['例外', [
             'MCP 客户端启动 Python 的路径由环境变量 UI_LOCATE_HOME 或 DSH 数据目录决定，不读这个输入框。',
-            '这个值只影响本次准备环境把 venv 建在哪里，不会被记住：runtime.json 里没有它，Python 侧也只读默认运行目录下的 runtime.json。',
+            '这个值只决定本次准备环境把 venv 建在哪里，不会被记住。模型目录和后端的选择仍写进默认运行目录下的 runtime.json（Python 侧只读那一份），不会跟着写到这里填的目录。',
           ]],
           ['建议', [
             '一般留空。',
@@ -194,7 +194,7 @@ window.__ModuleLoader__.load({
         ],
         en: [
           ['What it does', [
-            'Sets the directory for the Python environment (venv), runtime.json and the logs.',
+            'Sets the directory where the Python environment (venv) is built. runtime.json is always written to the default runtime directory, not to this one.',
             'Preparing the runtime builds the venv under "runtime directory/venv".',
           ]],
           ['Values', [
@@ -207,7 +207,7 @@ window.__ModuleLoader__.load({
           ]],
           ['Not affected', [
             'The path the MCP client uses to start Python comes from UI_LOCATE_HOME or the DSH data directory, not from this box.',
-            'The value only decides where this run builds the venv and is not remembered: runtime.json does not store it, and the Python side reads only the runtime.json under the default runtime directory.',
+            'The value only decides where this run builds the venv and is not remembered. The model directory and backend choices are still written to runtime.json under the default runtime directory, the only one the Python side reads; they are not written to the directory typed here.',
           ]],
           ['Advice', [
             'Leave it blank.',
@@ -226,7 +226,7 @@ window.__ModuleLoader__.load({
             '填路径：原样使用。已有模型的话指到那个目录，可省一次下载。',
           ]],
           ['关联', [
-            '这个选择会写进「运行目录/runtime.json」，Python 侧每次解析路径时现读；MCP 子进程启动后读不到设置页的值，只能靠这个文件传话。',
+            '这个选择会写进「默认运行目录/runtime.json」，Python 侧每次解析路径时现读；MCP 子进程启动后读不到设置页的值，只能靠这个文件传话。',
           ]],
           ['例外', [
             '只管模型文件，不影响 venv 的位置。',
@@ -247,7 +247,7 @@ window.__ModuleLoader__.load({
             'A path: used as typed. Point it at a folder that already holds the model to skip one download.',
           ]],
           ['Related', [
-            'The choice is written to "runtime directory/runtime.json", which the Python side reads each time it resolves paths; the MCP process cannot see the value from this page after it has started, so the file carries it.',
+            'The choice is written to "default runtime directory/runtime.json", which the Python side reads each time it resolves paths; the MCP process cannot see the value from this page after it has started, so the file carries it.',
           ]],
           ['Not affected', [
             'It only moves the model file; the venv location is unchanged.',
@@ -277,7 +277,7 @@ window.__ModuleLoader__.load({
           ]],
           ['关联', [
             '三个后端的包顶层名字都是 onnxruntime，互斥，装哪个就是哪个。',
-            '选择会写进「运行目录/runtime.json」。插件配置里也有 backend 字段，留空则沿用这里选过的。',
+            '选择会写进「默认运行目录/runtime.json」。插件配置里也有 backend 字段，留空则沿用这里选过的。',
           ]],
           ['例外', [
             '非 Windows 上选 DirectML 会退成 CPU 版。',
@@ -306,7 +306,7 @@ window.__ModuleLoader__.load({
           ]],
           ['Related', [
             'All three backend packages share the top-level name onnxruntime, so they exclude each other: whichever is installed is the one in use.',
-            'The choice is written to "runtime directory/runtime.json". The plugin config also has a backend field; leave it blank to follow the choice made here.',
+            'The choice is written to "default runtime directory/runtime.json". The plugin config also has a backend field; leave it blank to follow the choice made here.',
           ]],
           ['Not affected', [
             'On non-Windows systems, DirectML falls back to the CPU package.',

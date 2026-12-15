@@ -49,6 +49,7 @@ import {
   runtimePlan,
   writeRuntimeSettings,
   readRuntimeSettings,
+  runtimeSettingsHome,
 } from "./runtime.mjs"
 import { createApi } from "./api.mjs"
 
@@ -265,9 +266,10 @@ export function apply(ctx, config) {
       log: (line) => log(line),
     })
     // 让 Python 侧也知道这次选在哪。MCP 子进程读不到设置页的配置（那段
-    // `!!js` 只在启动时求值一次），只能靠这个文件传话。
+    // `!!js` 只在启动时求值一次），只能靠这个文件传话。写到 Python 实际
+    // 读的默认状态目录，而不是用户自定义的运行目录。
     if (result.ok) {
-      await writeRuntimeSettings(target.home, { modelDir: target.modelDir, backend: target.backend })
+      await writeRuntimeSettings(runtimeSettingsHome(target), { modelDir: target.modelDir, backend: target.backend })
     }
     return { ...result, plan: target }
   }
