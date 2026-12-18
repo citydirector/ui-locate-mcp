@@ -2,7 +2,7 @@
 name = "ui-locate-mcp"
 version = "0.8.1"
 description = "Lightweight local visual grounding engine: find on-screen elements by text and get pixel-exact coordinates"
-license = { text = "MIT" }
+license = { text = "Apache-2.0" }
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

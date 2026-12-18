@@ -35,7 +35,8 @@
     "README.md",
     "market-index.json",
     "docs",
-    "README.zh-CN.md"
+    "README.zh-CN.md",
+    "NOTICE"
   ],
   "dsh": {
     "bundle": {
@@ -51,7 +52,7 @@
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "main": "./plugin/index.mjs",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "keywords": [
     "dsh",
     "dsh-plugin",

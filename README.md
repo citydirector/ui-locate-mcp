@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[![npm](https://img.shields.io/npm/v/ui-locate-mcp)](https://www.npmjs.com/package/ui-locate-mcp) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![DSH MCP plugin](https://img.shields.io/badge/DSH%20MCP%20plugin-Windows-blue)](https://github.com/topics/dsh-plugin)
+[![npm](https://img.shields.io/npm/v/ui-locate-mcp)](https://www.npmjs.com/package/ui-locate-mcp) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![DSH MCP plugin](https://img.shields.io/badge/DSH%20MCP%20plugin-Windows-blue)](https://github.com/topics/dsh-plugin)
 
 Find on-screen UI text locally and return pixel coordinates for desktop interaction. Combined tools can locate, click, type, scroll and attempt to verify the result.
 
@@ -203,7 +203,7 @@ The first *Prepare runtime* pulls two things from the internet: pip dependencies
 - **Verification.** The model and the pip wheel both carry a sha256 and an expected size, so a truncated file is never mistaken for a finished one.
 - **Staged install.** `mcp` / `httpx` / `numpy` / `opencv-python-headless` / onnxruntime are essential — the service cannot start without them, and a failure stops there. `rapidocr` (OCR), `dxcam` (both the DXGI and the WGC screen backends) and `pillow` (the last-resort GDI grab) are imported inside functions and therefore optional: a failure only degrades, the tools still work, the settings page says what is missing and `ui_locate_setup` returns it in `degraded`. Each optional package is installed on its own, so one failure does not take the other down.
 
-The model cannot ship inside the package: `onnx-community/OmniParser-v2.0_icon_detect` is AGPL-3.0, which does not combine with this repository's MIT, so it is neither in the npm package nor in an "npm bundle with the model". On a machine without internet, drop the model file into `modelDir`; a file there of the expected size is reused instead of downloaded.
+The model cannot ship inside the package: `onnx-community/OmniParser-v2.0_icon_detect` is AGPL-3.0; bundling it would put the package under AGPL terms rather than this repository's Apache-2.0, so it is neither in the npm package nor in an "npm bundle with the model". On a machine without internet, drop the model file into `modelDir`; a file there of the expected size is reused instead of downloaded.
 
 ### Screen capture
 
@@ -300,4 +300,4 @@ More DeepSeek Harness (DSH) projects from [@citydirector](https://github.com/cit
 
 ## License
 
-[MIT](LICENSE)
+[Apache License 2.0](LICENSE); see also [NOTICE](NOTICE). Releases and commits before the switch from MIT remain available under the MIT License.

@@ -2,7 +2,7 @@
 
 [English](README.md) · **简体中文**
 
-[![npm](https://img.shields.io/npm/v/ui-locate-mcp)](https://www.npmjs.com/package/ui-locate-mcp) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![DSH MCP plugin](https://img.shields.io/badge/DSH%20MCP%20plugin-Windows-blue)](https://github.com/topics/dsh-plugin)
+[![npm](https://img.shields.io/npm/v/ui-locate-mcp)](https://www.npmjs.com/package/ui-locate-mcp) [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE) [![DSH MCP plugin](https://img.shields.io/badge/DSH%20MCP%20plugin-Windows-blue)](https://github.com/topics/dsh-plugin)
 
 在本机屏幕上按文字查找界面元素，返回可用于点击的像素坐标。它也提供定位后点击、输入、滚动和验证的组合工具，适合需要操作桌面界面的 DSH agent。
 
@@ -201,7 +201,7 @@ MCP 进程默认在第一次调用工具时才拉起服务，这次调用要等�
 - **校验**：模型与 pip wheel 都带 sha256 和期望字节数，被截断的文件不会被当成「已就绪」。
 - **分级安装**：`mcp` / `httpx` / `numpy` / `opencv-python-headless` / onnxruntime 缺了服务起不来，失败即停；`rapidocr`（OCR）、`dxcam`（屏幕的 DXGI 与 WGC 抓屏）、`pillow`（最后一级 GDI 兜底）都是函数里现 import 的可选依赖，失败只降级——工具照样能用，设置页会写明少了什么，`ui_locate_setup` 的返回里是 `degraded`。可选依赖各自单独安装，一个失败不连累另一个。
 
-模型不能随包发布：`onnx-community/OmniParser-v2.0_icon_detect` 的许可是 AGPL-3.0，与本仓库的 MIT 不兼容，所以它不会出现在 npm 包里，也不会有「带模型的 npm 离线包」。没有外网的机器可以把模型文件放到 `modelDir`，那里有同尺寸的模型时会直接复用，不再下载。
+模型不能随包发布：`onnx-community/OmniParser-v2.0_icon_detect` 的许可是 AGPL-3.0，打进包里会让整个包受 AGPL 条款约束，而不是本仓库的 Apache-2.0，所以它不会出现在 npm 包里，也不会有「带模型的 npm 离线包」。没有外网的机器可以把模型文件放到 `modelDir`，那里有同尺寸的模型时会直接复用，不再下载。
 
 ### 抓屏方式
 
@@ -293,4 +293,4 @@ Python 测试需要相应依赖；真实模型和桌面冒烟还需要准备好�
 
 ## 许可证
 
-[MIT](LICENSE)
+[Apache License 2.0](LICENSE)，另见 [NOTICE](NOTICE)。改用 Apache 之前的版本和提交仍可按 MIT 协议使用。
