@@ -1,6 +1,6 @@
 [project]
 name = "ui-locate-mcp"
-version = "0.8.1"
+version = "0.8.2"
 description = "Lightweight local visual grounding engine: find on-screen elements by text and get pixel-exact coordinates"
 license = { text = "Apache-2.0" }
 readme = "README.md"
